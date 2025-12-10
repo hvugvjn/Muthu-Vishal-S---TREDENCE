@@ -4,9 +4,10 @@ import BaseNode from './BaseNode';
 import { NodeProps, Node } from '@xyflow/react';
 import { NodeData } from '@/store/useWorkflowStore';
 
-const AutomatedNode = ({ data, selected }: NodeProps<Node<NodeData>>) => {
+const AutomatedNode = ({ id, data, selected }: NodeProps<Node<NodeData>>) => {
   return (
     <BaseNode
+      id={id}
       label={data.label}
       icon={Bot}
       color="border-[hsl(var(--node-automated))]"

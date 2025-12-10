@@ -4,9 +4,10 @@ import BaseNode from './BaseNode';
 import { NodeProps, Node } from '@xyflow/react';
 import { NodeData } from '@/store/useWorkflowStore';
 
-const TaskNode = ({ data, selected }: NodeProps<Node<NodeData>>) => {
+const TaskNode = ({ id, data, selected }: NodeProps<Node<NodeData>>) => {
   return (
     <BaseNode
+      id={id}
       label={data.label}
       icon={ClipboardList}
       color="border-[hsl(var(--node-task))]"

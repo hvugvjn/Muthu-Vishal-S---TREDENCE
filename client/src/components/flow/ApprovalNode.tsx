@@ -4,9 +4,10 @@ import BaseNode from './BaseNode';
 import { NodeProps, Node } from '@xyflow/react';
 import { NodeData } from '@/store/useWorkflowStore';
 
-const ApprovalNode = ({ data, selected }: NodeProps<Node<NodeData>>) => {
+const ApprovalNode = ({ id, data, selected }: NodeProps<Node<NodeData>>) => {
   return (
     <BaseNode
+      id={id}
       label={data.label}
       icon={ShieldCheck}
       color="border-[hsl(var(--node-approval))]"

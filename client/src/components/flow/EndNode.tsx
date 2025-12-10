@@ -4,9 +4,10 @@ import BaseNode from './BaseNode';
 import { NodeProps, Node } from '@xyflow/react';
 import { NodeData } from '@/store/useWorkflowStore';
 
-const EndNode = ({ data, selected }: NodeProps<Node<NodeData>>) => {
+const EndNode = ({ id, data, selected }: NodeProps<Node<NodeData>>) => {
   return (
     <BaseNode
+      id={id}
       label={data.label}
       icon={Flag}
       color="border-[hsl(var(--node-end))]"

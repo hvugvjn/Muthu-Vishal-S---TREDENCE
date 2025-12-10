@@ -4,9 +4,10 @@ import BaseNode from './BaseNode';
 import { NodeProps, Node } from '@xyflow/react';
 import { NodeData } from '@/store/useWorkflowStore';
 
-const StartNode = ({ data, selected }: NodeProps<Node<NodeData>>) => {
+const StartNode = ({ id, data, selected }: NodeProps<Node<NodeData>>) => {
   return (
     <BaseNode
+      id={id}
       label={data.label}
       icon={Play}
       color="border-[hsl(var(--node-start))]"

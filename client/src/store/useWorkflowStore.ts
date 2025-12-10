@@ -44,6 +44,7 @@ interface WorkflowState {
   onEdgesChange: OnEdgesChange;
   onConnect: OnConnect;
   addNode: (node: Node) => void;
+  deleteNode: (id: string) => void;
   setSelectedNodeId: (id: string | null) => void;
   updateNodeData: (id: string, data: Partial<NodeData>) => void;
   setSimulationLog: (logs: string[]) => void;
@@ -90,6 +91,14 @@ export const useWorkflowStore = create<WorkflowState>()(
     addNode: (node) => {
       set({
         nodes: [...get().nodes, node as Node<NodeData>],
+      });
+    },
+    deleteNode: (id) => {
+      const { nodes, edges, selectedNodeId } = get();
+      set({
+        nodes: nodes.filter((n) => n.id !== id),
+        edges: edges.filter((e) => e.source !== id && e.target !== id),
+        selectedNodeId: selectedNodeId === id ? null : selectedNodeId,
       });
     },
     setSelectedNodeId: (id) => {

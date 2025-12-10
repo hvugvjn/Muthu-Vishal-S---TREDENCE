@@ -1,0 +1,153 @@
+Workflow Designer – Validation, Deletion UX, and UX Enhancements Specification
+1. Node Deletion UX
+
+To comply with the requirement “Delete nodes/edges” from the assignment specification, the application must provide at least one clear way to remove nodes.
+Recommended implementation includes both:
+
+a. Trash Icon on the Node
+
+Each node displays a small delete icon (top-right).
+When clicked, the selected node is removed from the canvas along with all of its edges.
+
+b. Delete Button in the Properties Panel
+
+The Properties panel includes a Danger Zone → Delete Node action for accessibility and clarity.
+
+Optional:
+
+Enable keyboard Delete/Backspace to remove the currently selected node.
+
+2. Validation Error UX (Red Nodes + Info Tooltip)
+
+Nodes that fail validation should visually display:
+
+Red border
+
+Red label describing the issue (e.g., “Missing Role”, “Missing Assignee”, “Unconnected Node”)
+
+An info icon (ⓘ) next to the error label providing a tooltip description such as:
+
+“This approval node requires an approver role. Select a role in the Properties panel.”
+
+This follows the specification requirement:
+“Workflow validation errors visually shown on nodes.”
+
+3. Purpose and Behavior of the Validate Button
+
+The Validate action performs structural and logical verification of the workflow before simulation.
+
+3.1 Graph-Level Validation Rules
+
+Exactly one Start node must exist.
+
+At least one End node must exist.
+
+The Start node must not have incoming edges.
+
+All nodes must be reachable from the Start node.
+
+Detect and prevent cycles if the engine does not support looping.
+
+Nodes that require outgoing edges (Task, Approval, Automated) should not be left unconnected.
+
+3.2 Node-Level Validation Rules
+
+Task Node:
+
+Assignee is required
+
+Due date is required
+
+Approval Node:
+
+Approver role required
+
+Threshold value required
+
+Automated Node:
+
+Action type required
+
+All action parameters must be filled
+
+End Node:
+
+End message required
+
+3.3 Validation Output Behavior
+
+If validation passes:
+
+Display banner:
+
+“Workflow is valid and ready to simulate.”
+
+If validation fails:
+
+Highlight invalid nodes in red
+
+Show error labels on affected nodes
+
+Display a summary error panel or toast:
+
+“3 issues found – click to jump to first error.”
+
+Note:
+Run Simulation should internally trigger validation and block execution until all errors are resolved.
+
+4. Additional UX Enhancements (Optional but Recommended for Standout Submission)
+A. Validation Summary Chip
+
+Place a chip near the Validate button:
+
+Green: “No issues”
+
+Red: “3 issues”
+Clicking the chip focuses the first invalid node.
+
+B. Zoom-to-Fit Button
+
+Add a button next to zoom controls that calls:
+reactFlowInstance.fitView()
+Improves usability when workflows become larger.
+
+C. Unconnected Node Helper Hint
+
+When a user selects a node that requires an outgoing connection:
+
+Display a small yellow helper:
+
+“This node is not connected to a next step.”
+
+D. Inline Form Field Errors
+
+Inside the Properties panel:
+
+Required fields show inline red messages after blur
+Example:
+
+“Approver role is required.”
+
+E. Onboarding Hint
+
+Above the canvas:
+
+“Tip: Drag a node, connect it from Start, then click ‘Validate’ to check your workflow.”
+
+Provides a polished UX without heavy implementation effort.
+
+5. Summary
+
+To deliver a standout workflow designer:
+
+Implement clear deletion UX
+
+Provide red-node visual validation with tooltips
+
+Implement full graph and node validation logic
+
+Support validation summaries and guided corrections
+
+Add simple UX touches like zoom-to-fit, inline errors, helper hints, and onboarding guidance
+
+These improvements elevate the prototype to a product-grade level appropriate for placement evaluation.

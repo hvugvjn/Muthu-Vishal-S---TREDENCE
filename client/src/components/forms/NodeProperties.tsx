@@ -15,12 +15,13 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { X, Save, AlertCircle } from 'lucide-react';
+import { X, Save, AlertCircle, Trash2 } from 'lucide-react';
 import { getAutomations } from '@/services/api';
 import { cn } from '@/lib/utils';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 
 const NodeProperties = () => {
-  const { nodes, selectedNodeId, setSelectedNodeId, updateNodeData } = useWorkflowStore();
+  const { nodes, selectedNodeId, setSelectedNodeId, updateNodeData, deleteNode } = useWorkflowStore();
   const selectedNode = nodes.find((n) => n.id === selectedNodeId);
   const [automations, setAutomations] = React.useState<any[]>([]);
 
@@ -38,6 +39,11 @@ const NodeProperties = () => {
       </div>
     );
   }
+
+  const handleDelete = () => {
+      deleteNode(selectedNode.id);
+      setSelectedNodeId(null);
+  };
 
   return (
     <div className="flex flex-col h-full bg-card border-l animate-in slide-in-from-right-10 duration-200">
@@ -62,12 +68,33 @@ const NodeProperties = () => {
       </div>
       
       <div className="flex-1 overflow-y-auto p-4">
+        {selectedNode.data.validationError && (
+             <Alert variant="destructive" className="mb-4">
+                 <AlertCircle className="h-4 w-4" />
+                 <AlertDescription>
+                     {selectedNode.data.validationError}
+                 </AlertDescription>
+             </Alert>
+        )}
+
         <NodeForm 
           key={selectedNode.id} 
           node={selectedNode} 
           onUpdate={(data) => updateNodeData(selectedNode.id, data)}
           automations={automations}
         />
+        
+        <div className="mt-8 pt-6 border-t">
+            <h4 className="text-sm font-medium text-destructive mb-2">Danger Zone</h4>
+            <Button 
+                variant="destructive" 
+                className="w-full justify-start" 
+                onClick={handleDelete}
+            >
+                <Trash2 className="w-4 h-4 mr-2" />
+                Delete Node
+            </Button>
+        </div>
       </div>
     </div>
   );
@@ -76,8 +103,9 @@ const NodeProperties = () => {
 // --- Dynamic Form Component ---
 
 const NodeForm = ({ node, onUpdate, automations }: { node: any; onUpdate: (data: any) => void, automations: any[] }) => {
-  const { register, handleSubmit, watch, reset, setValue } = useForm({
+  const { register, handleSubmit, watch, reset, setValue, formState: { errors } } = useForm({
     defaultValues: node.data,
+    mode: "onBlur"
   });
 
   const selectedActionType = watch('actionType');
@@ -100,10 +128,11 @@ const NodeForm = ({ node, onUpdate, automations }: { node: any; onUpdate: (data:
         <Label htmlFor="label">Label</Label>
         <Input 
           id="label" 
-          {...register("label")} 
+          {...register("label", { required: "Label is required" })} 
           onBlur={handleBlur}
           className="font-medium"
         />
+        {errors.label && <p className="text-xs text-destructive">{errors.label.message as string}</p>}
       </div>
 
       {node.type === 'start' && (
@@ -124,12 +153,24 @@ const NodeForm = ({ node, onUpdate, automations }: { node: any; onUpdate: (data:
       {node.type === 'task' && (
         <>
           <div className="space-y-2">
-            <Label htmlFor="assignee">Assignee</Label>
-            <Input id="assignee" {...register("assignee")} onBlur={handleBlur} placeholder="john.doe@example.com" />
+            <Label htmlFor="assignee">Assignee <span className="text-destructive">*</span></Label>
+            <Input 
+                id="assignee" 
+                {...register("assignee", { required: "Assignee is required" })} 
+                onBlur={handleBlur} 
+                placeholder="john.doe@example.com" 
+            />
+            {errors.assignee && <p className="text-xs text-destructive">{errors.assignee.message as string}</p>}
           </div>
           <div className="space-y-2">
-            <Label htmlFor="dueDate">Due Date</Label>
-            <Input id="dueDate" type="date" {...register("dueDate")} onBlur={handleBlur} />
+            <Label htmlFor="dueDate">Due Date <span className="text-destructive">*</span></Label>
+            <Input 
+                id="dueDate" 
+                type="date" 
+                {...register("dueDate", { required: "Due date is required" })} 
+                onBlur={handleBlur} 
+            />
+             {errors.dueDate && <p className="text-xs text-destructive">{errors.dueDate.message as string}</p>}
           </div>
            <div className="space-y-2">
             <Label htmlFor="description">Description</Label>
@@ -141,7 +182,7 @@ const NodeForm = ({ node, onUpdate, automations }: { node: any; onUpdate: (data:
       {node.type === 'approval' && (
         <>
           <div className="space-y-2">
-            <Label htmlFor="approverRole">Approver Role</Label>
+            <Label htmlFor="approverRole">Approver Role <span className="text-destructive">*</span></Label>
             <Select 
                 onValueChange={(val) => { setValue('approverRole', val); handleSubmit(onSubmit)(); }}
                 defaultValue={node.data.approverRole}
@@ -155,6 +196,7 @@ const NodeForm = ({ node, onUpdate, automations }: { node: any; onUpdate: (data:
                 <SelectItem value="Director">Director</SelectItem>
               </SelectContent>
             </Select>
+            {!node.data.approverRole && <p className="text-xs text-destructive mt-1">Approver role is required</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="autoApproveThreshold">Auto-approve Threshold ($)</Label>
@@ -171,7 +213,7 @@ const NodeForm = ({ node, onUpdate, automations }: { node: any; onUpdate: (data:
       {node.type === 'automated' && (
         <>
            <div className="space-y-2">
-            <Label htmlFor="actionType">Action Type</Label>
+            <Label htmlFor="actionType">Action Type <span className="text-destructive">*</span></Label>
             <Select 
                 onValueChange={(val) => { 
                     setValue('actionType', val); 
@@ -190,6 +232,7 @@ const NodeForm = ({ node, onUpdate, automations }: { node: any; onUpdate: (data:
                 ))}
               </SelectContent>
             </Select>
+            {!node.data.actionType && <p className="text-xs text-destructive mt-1">Action type is required</p>}
           </div>
 
           {/* Dynamic Parameters */}

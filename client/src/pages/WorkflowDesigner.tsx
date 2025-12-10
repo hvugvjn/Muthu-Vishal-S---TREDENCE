@@ -12,13 +12,14 @@ import {
   ReactFlowProvider,
   BackgroundVariant,
   Panel,
+  useReactFlow,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useWorkflowStore } from '@/store/useWorkflowStore';
 import { nodeTypes } from '@/components/flow/nodeTypes';
 import NodeProperties from '@/components/forms/NodeProperties';
 import { Button } from '@/components/ui/button';
-import { Play, Plus, Box, LayoutGrid, CheckCircle2, AlertTriangle, XCircle, Terminal, Undo, Redo, RefreshCw, Loader2 } from 'lucide-react';
+import { Play, Plus, Box, LayoutGrid, CheckCircle2, AlertTriangle, XCircle, Terminal, Undo, Redo, RefreshCw, Loader2, Maximize, AlertCircle } from 'lucide-react';
 import { simulateWorkflow } from '@/services/api';
 import {
   Dialog,
@@ -31,6 +32,8 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from '@/lib/utils';
+import { useToast } from '@/hooks/use-toast';
 
 const SidebarItem = ({ type, label, icon: Icon, color }: { type: string; label: string, icon: any, color: string }) => {
   const onDragStart = (event: React.DragEvent, nodeType: string) => {
@@ -50,15 +53,17 @@ const SidebarItem = ({ type, label, icon: Icon, color }: { type: string; label: 
   );
 };
 
-export default function WorkflowDesigner() {
-  const { 
+const WorkflowCanvas = () => {
+    const { 
       nodes, 
       edges, 
       onNodesChange, 
       onEdgesChange, 
       onConnect, 
       addNode, 
+      deleteNode,
       setSelectedNodeId,
+      selectedNodeId,
       setSimulationLog,
       setSimulationOpen,
       simulationLog,
@@ -66,172 +71,200 @@ export default function WorkflowDesigner() {
       validateGraph,
       setNodeStatus,
       resetSimulation
-  } = useWorkflowStore();
-  
-  // Zundo temporal store access
-  const { undo, redo, pastStates, futureStates } = useWorkflowStore.temporal.getState();
+    } = useWorkflowStore();
 
-  const [isLoading, setIsLoading] = useState(false);
+    const { undo, redo, pastStates, futureStates } = useWorkflowStore.temporal.getState();
+    const [isLoading, setIsLoading] = useState(false);
+    const reactFlowInstance = useReactFlow();
+    const { toast } = useToast();
+    
+    // Count errors for the validation summary
+    const errorCount = nodes.filter(n => n.data.validationError).length;
 
-  // Keyboard Shortcuts
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'z') {
-        e.preventDefault();
-        undo();
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key === 'y') {
-        e.preventDefault();
-        redo();
-      }
+    // Keyboard Shortcuts (Delete, Undo, Redo)
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            // Delete
+            if (e.key === 'Delete' || e.key === 'Backspace') {
+                if (selectedNodeId) {
+                    // Don't delete if editing text input
+                    const activeElement = document.activeElement;
+                    const isInput = activeElement instanceof HTMLInputElement || activeElement instanceof HTMLTextAreaElement;
+                    if (!isInput) {
+                        deleteNode(selectedNodeId);
+                    }
+                }
+            }
+            // Undo
+            if ((e.metaKey || e.ctrlKey) && e.key === 'z') {
+                e.preventDefault();
+                undo();
+            }
+            // Redo
+            if ((e.metaKey || e.ctrlKey) && e.key === 'y') {
+                e.preventDefault();
+                redo();
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [undo, redo, selectedNodeId, deleteNode]);
+
+    // Validate on change
+    useEffect(() => {
+        validateGraph();
+    }, [nodes.length, edges.length]);
+
+    const onDragOver = useCallback((event: React.DragEvent) => {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+    }, []);
+
+    const onDrop = useCallback(
+        (event: React.DragEvent) => {
+            event.preventDefault();
+            const type = event.dataTransfer.getData('application/reactflow');
+            if (typeof type === 'undefined' || !type) return;
+
+            const position = reactFlowInstance.screenToFlowPosition({
+                x: event.clientX,
+                y: event.clientY,
+            });
+
+            const newNode: Node = {
+                id: `${type}-${Date.now()}`,
+                type,
+                position,
+                data: { label: `New ${type.charAt(0).toUpperCase() + type.slice(1)}` },
+            };
+
+            addNode(newNode);
+        },
+        [addNode, reactFlowInstance],
+    );
+
+    const handleRunSimulation = async () => {
+        resetSimulation();
+        const isValid = validateGraph();
+        
+        if (!isValid) {
+            toast({
+                title: "Validation Failed",
+                description: "Please fix the errors marked in red before simulating.",
+                variant: "destructive",
+            });
+            return;
+        }
+
+        setIsLoading(true);
+        setSimulationOpen(true);
+        setSimulationLog(["🚀 Initializing Simulation..."]);
+        
+        try {
+            const startNode = nodes.find(n => n.type === 'start');
+            if (!startNode) throw new Error("No Start Node");
+
+            const logs: string[] = [];
+            const pushLog = (msg: string) => {
+                logs.push(msg);
+                setSimulationLog([...logs]);
+            };
+
+            let currentNode = startNode;
+            let step = 1;
+            const visited = new Set<string>();
+
+            while (currentNode) {
+                if (visited.has(currentNode.id)) {
+                    pushLog(`⚠️ Loop detected at ${currentNode.data.label}`);
+                    setNodeStatus(currentNode.id, 'failed');
+                    break;
+                }
+                visited.add(currentNode.id);
+
+                setNodeStatus(currentNode.id, 'running');
+                pushLog(`${step}. [${currentNode.type?.toUpperCase() || 'NODE'}] Executing: ${currentNode.data.label}...`);
+                
+                await new Promise(r => setTimeout(r, 1000));
+
+                setNodeStatus(currentNode.id, 'completed');
+                
+                const outEdges = edges.filter(e => e.source === currentNode.id);
+                if (outEdges.length === 0) {
+                    if (currentNode.type === 'end') {
+                        pushLog("🏁 Workflow Completed Successfully");
+                    } else {
+                        pushLog("⚠️ Dead end reached");
+                        setNodeStatus(currentNode.id, 'failed');
+                    }
+                    break;
+                }
+
+                const nextEdge = outEdges[0];
+                const nextNode = nodes.find(n => n.id === nextEdge.target);
+                if (!nextNode) break;
+                
+                currentNode = nextNode;
+                step++;
+            }
+
+        } catch (e) {
+            setSimulationLog([...simulationLog, "❌ Critical Error: Simulation Failed"]);
+        } finally {
+            setIsLoading(false);
+        }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [undo, redo]);
 
-  // Validate on change
-  useEffect(() => {
-      validateGraph();
-  }, [nodes.length, edges.length]); // Simple trigger, or use a more granular selector
+    const handleZoomToFit = () => {
+        reactFlowInstance.fitView({ duration: 500 });
+    };
 
-  const onDragOver = useCallback((event: React.DragEvent) => {
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-  }, []);
-
-  const onDrop = useCallback(
-    (event: React.DragEvent) => {
-      event.preventDefault();
-
-      const type = event.dataTransfer.getData('application/reactflow');
-
-      if (typeof type === 'undefined' || !type) {
-        return;
-      }
-
-      const position = {
-        x: event.clientX - 300 + (Math.random() * 20), 
-        y: event.clientY - 100 + (Math.random() * 20), 
-      };
-      
-      const newNode: Node = {
-        id: `${type}-${Date.now()}`,
-        type,
-        position,
-        data: { label: `New ${type.charAt(0).toUpperCase() + type.slice(1)}` },
-      };
-
-      addNode(newNode);
-    },
-    [addNode],
-  );
-
-  const handleRunSimulation = async () => {
-      resetSimulation();
-      validateGraph();
-      // Check for errors before running
-      const hasErrors = nodes.some(n => n.data.validationError);
-      if (hasErrors) {
-          // Force open dialog to show validation error if wanted, or just toast. 
-          // But visual indicators are already there.
-          // Let's run anyway to show the failure in the log.
-      }
-
-      setIsLoading(true);
-      setSimulationOpen(true);
-      setSimulationLog(["🚀 Initializing Simulation..."]);
-      
-      try {
-          // Interactive Step-by-Step Execution
-          const startNode = nodes.find(n => n.type === 'start');
-          if (!startNode) throw new Error("No Start Node");
-
-          const logs: string[] = [];
-          const pushLog = (msg: string) => {
-              logs.push(msg);
-              // Ensure we pass a new array reference that matches the store's expectation
-              setSimulationLog([...logs]);
-          };
-
-          let currentNode = startNode;
-          let step = 1;
-          const visited = new Set<string>();
-
-          while (currentNode) {
-              if (visited.has(currentNode.id)) {
-                  pushLog(`⚠️ Loop detected at ${currentNode.data.label}`);
-                  setNodeStatus(currentNode.id, 'failed');
-                  break;
-              }
-              visited.add(currentNode.id);
-
-              // 1. Set to Running
-              setNodeStatus(currentNode.id, 'running');
-              pushLog(`${step}. [${currentNode.type?.toUpperCase() || 'NODE'}] Executing: ${currentNode.data.label}...`);
-              
-              // 2. Wait (Simulate processing)
-              await new Promise(r => setTimeout(r, 1000));
-
-              // 3. Complete
-              setNodeStatus(currentNode.id, 'completed');
-              
-              // 4. Find next
-              const outEdges = edges.filter(e => e.source === currentNode.id);
-              if (outEdges.length === 0) {
-                  if (currentNode.type === 'end') {
-                      pushLog("🏁 Workflow Completed Successfully");
-                  } else {
-                      pushLog("⚠️ Dead end reached");
-                      setNodeStatus(currentNode.id, 'failed'); // Mark dead end as failed for visibility
-                  }
-                  break;
-              }
-
-              const nextEdge = outEdges[0];
-              const nextNode = nodes.find(n => n.id === nextEdge.target);
-              if (!nextNode) break;
-              
-              currentNode = nextNode;
-              step++;
-          }
-
-      } catch (e) {
-          // Ensure we pass a new array reference that matches the store's expectation
-          setSimulationLog((prev: string[]) => [...prev, "❌ Critical Error: Simulation Failed"]);
-      } finally {
-          setIsLoading(false);
-      }
-  };
-
-  return (
-    <div className="flex h-screen w-full bg-background overflow-hidden">
-        {/* Left Sidebar: Node Library */}
-        <div className="w-64 border-r bg-muted/10 p-4 flex flex-col">
-            <div className="mb-6">
-                <h1 className="text-xl font-bold flex items-center gap-2">
-                    <LayoutGrid className="w-6 h-6 text-primary" />
-                    Workflow
-                </h1>
-                <p className="text-xs text-muted-foreground mt-1">Drag nodes to canvas</p>
-            </div>
+    const handleValidate = () => {
+        const isValid = validateGraph();
+        if (isValid) {
+             toast({
+                title: "Workflow Valid",
+                description: "Workflow is valid and ready to simulate.",
+                className: "bg-emerald-50 border-emerald-200 text-emerald-800",
+            });
+        } else {
+             toast({
+                title: "Validation Issues Found",
+                description: `${errorCount} issues found. Check nodes marked in red.`,
+                variant: "destructive",
+            });
             
-            <div className="space-y-1">
-                <p className="text-xs font-semibold text-muted-foreground uppercase mb-3">Nodes</p>
-                <SidebarItem type="start" label="Start" icon={Play} color="border-l-4 border-l-[hsl(var(--node-start))]" />
-                <SidebarItem type="task" label="Task" icon={Box} color="border-l-4 border-l-[hsl(var(--node-task))]" />
-                <SidebarItem type="approval" label="Approval" icon={Box} color="border-l-4 border-l-[hsl(var(--node-approval))]" />
-                <SidebarItem type="automated" label="Automated" icon={Box} color="border-l-4 border-l-[hsl(var(--node-automated))]" />
-                <SidebarItem type="end" label="End" icon={Box} color="border-l-4 border-l-[hsl(var(--node-end))]" />
-            </div>
-        </div>
+            // Focus first error
+            const firstErrorNode = nodes.find(n => n.data.validationError);
+            if(firstErrorNode) {
+                reactFlowInstance.fitView({ nodes: [firstErrorNode], duration: 500, padding: 2 });
+            }
+        }
+    }
 
-        {/* Center: Canvas */}
+    return (
         <div className="flex-1 relative h-full">
-            {/* Toolbar */}
+            {/* Onboarding Banner */}
+            {nodes.length <= 1 && (
+                <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 bg-blue-50 border border-blue-200 text-blue-800 px-4 py-2 rounded-full text-xs font-medium shadow-sm animate-in fade-in slide-in-from-top-4">
+                    💡 Tip: Drag a node, connect it from Start, then click ‘Validate’ to check your workflow.
+                </div>
+            )}
+
+            {/* Top Left Toolbar (Undo/Redo) */}
             <div className="absolute top-4 left-4 z-10 flex gap-2">
                  <Tooltip>
                     <TooltipTrigger asChild>
-                        <Button variant="outline" size="icon" onClick={() => undo()} className="bg-background/80 backdrop-blur">
+                        <Button 
+                            variant="outline" 
+                            size="icon" 
+                            onClick={() => undo()} 
+                            disabled={pastStates.length === 0}
+                            className={cn(
+                                "bg-background/80 backdrop-blur border-border/60 hover:bg-muted transition-all duration-200 hover:scale-105 active:scale-95 rounded-full shadow-sm",
+                                pastStates.length === 0 && "opacity-50 cursor-not-allowed hover:scale-100"
+                            )}
+                        >
                             <Undo className="w-4 h-4" />
                         </Button>
                     </TooltipTrigger>
@@ -239,7 +272,16 @@ export default function WorkflowDesigner() {
                  </Tooltip>
                  <Tooltip>
                     <TooltipTrigger asChild>
-                         <Button variant="outline" size="icon" onClick={() => redo()} className="bg-background/80 backdrop-blur">
+                         <Button 
+                            variant="outline" 
+                            size="icon" 
+                            onClick={() => redo()} 
+                            disabled={futureStates.length === 0}
+                            className={cn(
+                                "bg-background/80 backdrop-blur border-border/60 hover:bg-muted transition-all duration-200 hover:scale-105 active:scale-95 rounded-full shadow-sm",
+                                futureStates.length === 0 && "opacity-50 cursor-not-allowed hover:scale-100"
+                            )}
+                        >
                             <Redo className="w-4 h-4" />
                         </Button>
                     </TooltipTrigger>
@@ -247,14 +289,40 @@ export default function WorkflowDesigner() {
                  </Tooltip>
             </div>
 
-            <div className="absolute top-4 right-4 z-10 flex gap-2">
-                <Button variant="outline" onClick={validateGraph} className="bg-background/80 backdrop-blur">
-                    <CheckCircle2 className="w-4 h-4 mr-2" /> Validate
+            {/* Top Right Toolbar (Actions) */}
+            <div className="absolute top-4 right-4 z-10 flex gap-3 items-center">
+                {/* Validation Chip */}
+                <div 
+                    onClick={() => {
+                        const firstErrorNode = nodes.find(n => n.data.validationError);
+                        if(firstErrorNode) reactFlowInstance.fitView({ nodes: [firstErrorNode], duration: 500, padding: 2 });
+                    }}
+                    className={cn(
+                        "hidden md:flex px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-all duration-200 border shadow-sm",
+                        errorCount > 0 
+                            ? "bg-destructive/10 text-destructive border-destructive/20 hover:bg-destructive/20" 
+                            : "bg-emerald-50 text-emerald-600 border-emerald-200 hover:bg-emerald-100"
+                    )}
+                >
+                    {errorCount > 0 ? (
+                        <span className="flex items-center gap-1.5"><AlertCircle className="w-3.5 h-3.5" /> {errorCount} Issues</span>
+                    ) : (
+                        <span className="flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5" /> Ready</span>
+                    )}
+                </div>
+
+                <Button 
+                    variant="outline" 
+                    onClick={handleValidate} 
+                    className="bg-primary text-primary-foreground border-primary hover:bg-primary/90 shadow-sm transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
+                >
+                    Validate
                 </Button>
+
                 <Button 
                     onClick={handleRunSimulation} 
                     disabled={isLoading}
-                    className="shadow-lg gap-2 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
+                    className="shadow-lg gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
                 >
                     {isLoading ? (
                         <span className="flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Running...</span>
@@ -265,6 +333,18 @@ export default function WorkflowDesigner() {
                     )}
                 </Button>
             </div>
+
+            {/* Bottom Right Controls */}
+             <div className="absolute bottom-4 right-4 z-10">
+                <Button 
+                    variant="outline" 
+                    size="icon" 
+                    onClick={handleZoomToFit}
+                    className="bg-background/80 backdrop-blur rounded-full shadow-md hover:scale-105 active:scale-95 transition-all"
+                >
+                    <Maximize className="w-4 h-4" />
+                </Button>
+             </div>
 
             <ReactFlow
                 nodes={nodes}
@@ -281,72 +361,102 @@ export default function WorkflowDesigner() {
                 className="bg-muted/5"
             >
                 <Background variant={BackgroundVariant.Dots} gap={12} size={1} />
-                <Controls />
+                <Controls showInteractive={false} className="!left-4 !bottom-4 !m-0" />
             </ReactFlow>
-        </div>
 
-        {/* Right Sidebar: Properties */}
-        <div className="w-80 border-l bg-background h-full shadow-xl z-20">
-            <NodeProperties />
-        </div>
-
-        {/* Simulation Modal */}
-        <Dialog open={isSimulationOpen} onOpenChange={setSimulationOpen}>
-            <DialogContent className="sm:max-w-lg">
-                <DialogHeader>
-                    <DialogTitle className="flex items-center gap-2">
-                        <Terminal className="w-5 h-5 text-primary" />
-                        Simulation Results
-                    </DialogTitle>
-                    <DialogDescription>
-                        Real-time execution trace.
-                    </DialogDescription>
-                </DialogHeader>
-                
-                <div className="mt-4 bg-muted/40 rounded-lg border">
-                    <ScrollArea className="h-[400px] w-full p-4">
-                        <div className="space-y-3 font-mono text-sm">
-                            {simulationLog.map((log, i) => {
-                                const isError = log.includes('❌') || log.includes('Error') || log.includes('Dead end') || log.includes('Loop');
-                                const isWarning = log.includes('⚠️');
-                                const isSuccess = log.includes('✅') || log.includes('🏁');
-                                const isExecuting = log.includes('Executing');
-                                
-                                return (
-                                    <div 
-                                        key={i} 
-                                        className={`pb-2 border-b border-border/40 last:border-0 last:pb-0 flex items-start gap-2 ${
-                                            isError ? "text-destructive font-medium bg-destructive/5 p-2 rounded" : 
-                                            isWarning ? "text-amber-600 dark:text-amber-400 bg-amber-500/5 p-2 rounded" : 
-                                            isSuccess ? "text-emerald-600 dark:text-emerald-400" : 
-                                            isExecuting ? "text-blue-600 animate-pulse" :
-                                            "text-foreground/80"
-                                        }`}
-                                    >
-                                        {isExecuting && <Loader2 className="w-3 h-3 animate-spin mt-1" />}
-                                        {log}
-                                    </div>
-                                );
-                            })}
-                            {isLoading && (
-                                <div className="text-xs text-muted-foreground animate-pulse">Processing next step...</div>
-                            )}
+            {/* Simulation Modal - (Moved inside for cleaner prop passing if needed, but keeping global state is fine) */}
+             <Dialog open={isSimulationOpen} onOpenChange={setSimulationOpen}>
+                <DialogContent className="sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <Terminal className="w-5 h-5 text-primary" />
+                            Simulation Results
+                        </DialogTitle>
+                        <DialogDescription>
+                            Real-time execution trace.
+                        </DialogDescription>
+                    </DialogHeader>
+                    
+                    <div className="mt-4 bg-muted/40 rounded-lg border">
+                        <ScrollArea className="h-[400px] w-full p-4">
+                            <div className="space-y-3 font-mono text-sm">
+                                {simulationLog.map((log, i) => {
+                                    const isError = log.includes('❌') || log.includes('Error') || log.includes('Dead end') || log.includes('Loop');
+                                    const isWarning = log.includes('⚠️');
+                                    const isSuccess = log.includes('✅') || log.includes('🏁');
+                                    const isExecuting = log.includes('Executing');
+                                    
+                                    return (
+                                        <div 
+                                            key={i} 
+                                            className={`pb-2 border-b border-border/40 last:border-0 last:pb-0 flex items-start gap-2 ${
+                                                isError ? "text-destructive font-medium bg-destructive/5 p-2 rounded" : 
+                                                isWarning ? "text-amber-600 dark:text-amber-400 bg-amber-500/5 p-2 rounded" : 
+                                                isSuccess ? "text-emerald-600 dark:text-emerald-400" : 
+                                                isExecuting ? "text-blue-600 animate-pulse" :
+                                                "text-foreground/80"
+                                            }`}
+                                        >
+                                            {isExecuting && <Loader2 className="w-3 h-3 animate-spin mt-1" />}
+                                            {log}
+                                        </div>
+                                    );
+                                })}
+                                {isLoading && (
+                                    <div className="text-xs text-muted-foreground animate-pulse">Processing next step...</div>
+                                )}
+                            </div>
+                        </ScrollArea>
+                    </div>
+                    
+                    <DialogFooter className="sm:justify-between items-center">
+                        <div className="text-xs text-muted-foreground">
+                            {isLoading ? <Badge variant="secondary" className="gap-1"><Loader2 className="w-3 h-3 animate-spin" /> Running</Badge> :
+                             simulationLog.some(l => l.includes('❌') || l.includes('Dead end')) 
+                                ? <Badge variant="destructive" className="gap-1"><XCircle className="w-3 h-3" /> Failed</Badge>
+                                : <Badge variant="outline" className="gap-1 text-emerald-600 border-emerald-200 bg-emerald-50"><CheckCircle2 className="w-3 h-3" /> Completed</Badge>
+                            }
                         </div>
-                    </ScrollArea>
+                        <Button variant="outline" onClick={() => setSimulationOpen(false)}>Close</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </div>
+    );
+};
+
+export default function WorkflowDesigner() {
+  return (
+    <ReactFlowProvider>
+        <div className="flex h-screen w-full bg-background overflow-hidden">
+            {/* Left Sidebar: Node Library */}
+            <div className="w-64 border-r bg-muted/10 p-4 flex flex-col">
+                <div className="mb-6">
+                    <h1 className="text-xl font-bold flex items-center gap-2">
+                        <LayoutGrid className="w-6 h-6 text-primary" />
+                        Workflow
+                    </h1>
+                    <p className="text-xs text-muted-foreground mt-1">Drag nodes to canvas</p>
                 </div>
                 
-                <DialogFooter className="sm:justify-between items-center">
-                    <div className="text-xs text-muted-foreground">
-                        {isLoading ? <Badge variant="secondary" className="gap-1"><Loader2 className="w-3 h-3 animate-spin" /> Running</Badge> :
-                         simulationLog.some(l => l.includes('❌') || l.includes('Dead end')) 
-                            ? <Badge variant="destructive" className="gap-1"><XCircle className="w-3 h-3" /> Failed</Badge>
-                            : <Badge variant="outline" className="gap-1 text-emerald-600 border-emerald-200 bg-emerald-50"><CheckCircle2 className="w-3 h-3" /> Completed</Badge>
-                        }
-                    </div>
-                    <Button variant="outline" onClick={() => setSimulationOpen(false)}>Close</Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-    </div>
+                <div className="space-y-1">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase mb-3">Nodes</p>
+                    <SidebarItem type="start" label="Start" icon={Play} color="border-l-4 border-l-[hsl(var(--node-start))]" />
+                    <SidebarItem type="task" label="Task" icon={Box} color="border-l-4 border-l-[hsl(var(--node-task))]" />
+                    <SidebarItem type="approval" label="Approval" icon={Box} color="border-l-4 border-l-[hsl(var(--node-approval))]" />
+                    <SidebarItem type="automated" label="Automated" icon={Box} color="border-l-4 border-l-[hsl(var(--node-automated))]" />
+                    <SidebarItem type="end" label="End" icon={Box} color="border-l-4 border-l-[hsl(var(--node-end))]" />
+                </div>
+            </div>
+
+            {/* Center: Canvas */}
+            <WorkflowCanvas />
+
+            {/* Right Sidebar: Properties */}
+            <div className="w-80 border-l bg-background h-full shadow-xl z-20">
+                <NodeProperties />
+            </div>
+        </div>
+    </ReactFlowProvider>
   );
 }
