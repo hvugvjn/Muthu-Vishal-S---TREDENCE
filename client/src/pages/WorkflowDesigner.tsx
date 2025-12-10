@@ -73,7 +73,8 @@ const WorkflowCanvas = () => {
       resetSimulation
     } = useWorkflowStore();
 
-    const { undo, redo, pastStates, futureStates } = useWorkflowStore.temporal.getState();
+    // Fix: Use the hook to subscribe to temporal state changes for reactivity
+    const { undo, redo, pastStates, futureStates } = useWorkflowStore.temporal((state) => state);
     const [isLoading, setIsLoading] = useState(false);
     const [validationStatus, setValidationStatus] = useState<'idle' | 'valid' | 'invalid'>('idle');
     const [isTipVisible, setIsTipVisible] = useState(true);
