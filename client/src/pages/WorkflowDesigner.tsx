@@ -18,7 +18,7 @@ import { useWorkflowStore } from '@/store/useWorkflowStore';
 import { nodeTypes } from '@/components/flow/nodeTypes';
 import NodeProperties from '@/components/forms/NodeProperties';
 import { Button } from '@/components/ui/button';
-import { Play, Plus, Box, LayoutGrid } from 'lucide-react';
+import { Play, Plus, Box, LayoutGrid, CheckCircle2, AlertTriangle, XCircle, Terminal } from 'lucide-react';
 import { simulateWorkflow } from '@/services/api';
 import {
   Dialog,
@@ -26,11 +26,10 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
+  DialogFooter,
 } from "@/components/ui/dialog";
-
-const initialNodes = [
-  { id: '1', type: 'start', position: { x: 250, y: 5 }, data: { label: 'Start Workflow' } },
-];
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Badge } from "@/components/ui/badge";
 
 const SidebarItem = ({ type, label, icon: Icon, color }: { type: string; label: string, icon: any, color: string }) => {
   const onDragStart = (event: React.DragEvent, nodeType: string) => {
@@ -65,6 +64,8 @@ export default function WorkflowDesigner() {
       isSimulationOpen
   } = useWorkflowStore();
 
+  const [isLoading, setIsLoading] = useState(false);
+
   const onDragOver = useCallback((event: React.DragEvent) => {
     event.preventDefault();
     event.dataTransfer.dropEffect = 'move';
@@ -80,16 +81,10 @@ export default function WorkflowDesigner() {
         return;
       }
 
-      // Get position relative to the viewport
-      // In a real app we'd use reactFlowInstance.screenToFlowPosition
-      // For this mock, we'll just drop it somewhat centrally or offset
-      // Since we need the instance to do it properly, and I don't want to complicate the store with the instance right now,
-      // I'll just use a random offset near the center for demo purposes or specific coordinate.
-      // A better way is to use the project wrapper.
-      
+      // Calculate simplified position - in real app use screenToFlowPosition
       const position = {
-        x: event.clientX - 300, // Offset for sidebar
-        y: event.clientY - 100, // Offset for header
+        x: event.clientX - 300 + (Math.random() * 20), 
+        y: event.clientY - 100 + (Math.random() * 20), 
       };
       
       const newNode: Node = {
@@ -105,9 +100,14 @@ export default function WorkflowDesigner() {
   );
 
   const handleRunSimulation = async () => {
-      const logs = await simulateWorkflow(nodes, edges);
-      setSimulationLog(logs);
-      setSimulationOpen(true);
+      setIsLoading(true);
+      try {
+          const logs = await simulateWorkflow(nodes, edges);
+          setSimulationLog(logs);
+          setSimulationOpen(true);
+      } finally {
+          setIsLoading(false);
+      }
   };
 
   return (
@@ -135,8 +135,18 @@ export default function WorkflowDesigner() {
         {/* Center: Canvas */}
         <div className="flex-1 relative h-full">
             <div className="absolute top-4 right-4 z-10">
-                <Button onClick={handleRunSimulation} className="shadow-lg gap-2">
-                    <Play className="w-4 h-4" /> Run Simulation
+                <Button 
+                    onClick={handleRunSimulation} 
+                    disabled={isLoading}
+                    className="shadow-lg gap-2 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
+                >
+                    {isLoading ? (
+                        <span className="flex items-center gap-2">Simulating...</span>
+                    ) : (
+                        <>
+                            <Play className="w-4 h-4 fill-current" /> Run Simulation
+                        </>
+                    )}
                 </Button>
             </div>
 
@@ -166,20 +176,52 @@ export default function WorkflowDesigner() {
 
         {/* Simulation Modal */}
         <Dialog open={isSimulationOpen} onOpenChange={setSimulationOpen}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent className="sm:max-w-lg">
                 <DialogHeader>
-                    <DialogTitle>Simulation Results</DialogTitle>
+                    <DialogTitle className="flex items-center gap-2">
+                        <Terminal className="w-5 h-5 text-primary" />
+                        Simulation Results
+                    </DialogTitle>
                     <DialogDescription>
                         Execution trace of the current workflow configuration.
                     </DialogDescription>
                 </DialogHeader>
-                <div className="mt-4 max-h-[60vh] overflow-y-auto space-y-2 p-4 bg-muted rounded-md font-mono text-sm">
-                    {simulationLog.map((log, i) => (
-                        <div key={i} className="border-b border-border/50 last:border-0 pb-1 mb-1">
-                            {log}
+                
+                <div className="mt-4 bg-muted/40 rounded-lg border">
+                    <ScrollArea className="h-[400px] w-full p-4">
+                        <div className="space-y-3 font-mono text-sm">
+                            {simulationLog.map((log, i) => {
+                                const isError = log.includes('❌') || log.includes('Error');
+                                const isWarning = log.includes('⚠️');
+                                const isSuccess = log.includes('✅') || log.includes('🏁');
+                                
+                                return (
+                                    <div 
+                                        key={i} 
+                                        className={`pb-2 border-b border-border/40 last:border-0 last:pb-0 ${
+                                            isError ? "text-destructive font-medium bg-destructive/5 p-2 rounded" : 
+                                            isWarning ? "text-amber-600 dark:text-amber-400 bg-amber-500/5 p-2 rounded" : 
+                                            isSuccess ? "text-emerald-600 dark:text-emerald-400" : 
+                                            "text-foreground/80"
+                                        }`}
+                                    >
+                                        {log}
+                                    </div>
+                                );
+                            })}
                         </div>
-                    ))}
+                    </ScrollArea>
                 </div>
+                
+                <DialogFooter className="sm:justify-between items-center">
+                    <div className="text-xs text-muted-foreground">
+                        {simulationLog.some(l => l.includes('❌')) 
+                            ? <Badge variant="destructive" className="gap-1"><XCircle className="w-3 h-3" /> Failed</Badge>
+                            : <Badge variant="outline" className="gap-1 text-emerald-600 border-emerald-200 bg-emerald-50"><CheckCircle2 className="w-3 h-3" /> Completed</Badge>
+                        }
+                    </div>
+                    <Button variant="outline" onClick={() => setSimulationOpen(false)}>Close</Button>
+                </DialogFooter>
             </DialogContent>
         </Dialog>
     </div>

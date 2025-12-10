@@ -15,8 +15,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { X, Save } from 'lucide-react';
+import { X, Save, AlertCircle } from 'lucide-react';
 import { getAutomations } from '@/services/api';
+import { cn } from '@/lib/utils';
 
 const NodeProperties = () => {
   const { nodes, selectedNodeId, setSelectedNodeId, updateNodeData } = useWorkflowStore();
@@ -29,18 +30,31 @@ const NodeProperties = () => {
 
   if (!selectedNode) {
     return (
-      <div className="p-6 text-center text-muted-foreground">
-        <p>Select a node to configure</p>
+      <div className="p-6 text-center text-muted-foreground flex flex-col items-center justify-center h-full">
+        <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mb-4">
+            <AlertCircle className="w-6 h-6 text-muted-foreground/50" />
+        </div>
+        <p>Select a node to configure properties</p>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-full bg-card border-l">
+    <div className="flex flex-col h-full bg-card border-l animate-in slide-in-from-right-10 duration-200">
       <div className="flex items-center justify-between p-4 border-b">
         <div>
            <h3 className="font-semibold text-lg">Properties</h3>
-           <p className="text-xs text-muted-foreground uppercase tracking-wider">{selectedNode.type} Node</p>
+           <div className="flex items-center gap-2">
+             <span className={cn(
+                "w-2 h-2 rounded-full",
+                selectedNode.type === 'start' && "bg-[hsl(var(--node-start))]",
+                selectedNode.type === 'task' && "bg-[hsl(var(--node-task))]",
+                selectedNode.type === 'approval' && "bg-[hsl(var(--node-approval))]",
+                selectedNode.type === 'automated' && "bg-[hsl(var(--node-automated))]",
+                selectedNode.type === 'end' && "bg-[hsl(var(--node-end))]",
+             )} />
+             <p className="text-xs text-muted-foreground uppercase tracking-wider">{selectedNode.type} Node</p>
+           </div>
         </div>
         <Button variant="ghost" size="icon" onClick={() => setSelectedNodeId(null)}>
           <X className="w-4 h-4" />
@@ -66,12 +80,11 @@ const NodeForm = ({ node, onUpdate, automations }: { node: any; onUpdate: (data:
     defaultValues: node.data,
   });
 
-  // Auto-save on blur or change could be implemented here, 
-  // but for simplicity we'll use a "Save" button or `onBlur` on inputs.
-  // Actually, let's watch for changes and debounce update? 
-  // For this prototype, I'll just update on blur of individual fields or have a save button.
-  // The requirement says: "Changes must update the React Flow node data in real-time or on blur."
-  
+  const selectedActionType = watch('actionType');
+
+  // Find the full action object to get its params
+  const selectedActionDef = automations.find(a => a.label === selectedActionType);
+
   const onSubmit = (data: any) => {
     onUpdate(data);
   };
@@ -100,7 +113,6 @@ const NodeForm = ({ node, onUpdate, automations }: { node: any; onUpdate: (data:
                 placeholder="e.g. employeeId, department" 
                 onBlur={(e) => {
                     const keys = e.target.value.split(',').map(k => k.trim()).filter(Boolean);
-                    // Mock converting to object structure
                     const metadata = keys.reduce((acc: any, key: string) => ({...acc, [key]: ""}), {});
                     onUpdate({ metadata });
                 }}
@@ -161,7 +173,12 @@ const NodeForm = ({ node, onUpdate, automations }: { node: any; onUpdate: (data:
            <div className="space-y-2">
             <Label htmlFor="actionType">Action Type</Label>
             <Select 
-                onValueChange={(val) => { setValue('actionType', val); handleSubmit(onSubmit)(); }}
+                onValueChange={(val) => { 
+                    setValue('actionType', val); 
+                    // Reset params when action changes
+                    setValue('actionParams', {});
+                    handleSubmit(onSubmit)(); 
+                }}
                 defaultValue={node.data.actionType}
             >
               <SelectTrigger>
@@ -174,6 +191,33 @@ const NodeForm = ({ node, onUpdate, automations }: { node: any; onUpdate: (data:
               </SelectContent>
             </Select>
           </div>
+
+          {/* Dynamic Parameters */}
+          {selectedActionDef && selectedActionDef.params && selectedActionDef.params.length > 0 && (
+             <div className="space-y-3 p-3 bg-muted/50 rounded-md border border-dashed border-border/60">
+                <Label className="text-xs font-semibold uppercase text-muted-foreground">Action Parameters</Label>
+                {selectedActionDef.params.map((param: string) => (
+                    <div key={param} className="space-y-1">
+                        <Label htmlFor={`param-${param}`} className="text-xs capitalize">{param}</Label>
+                        <Input 
+                            id={`param-${param}`}
+                            placeholder={`Value for ${param}`}
+                            defaultValue={node.data.actionParams?.[param] || ''}
+                            onBlur={(e) => {
+                                const currentParams = node.data.actionParams || {};
+                                onUpdate({
+                                    actionParams: {
+                                        ...currentParams,
+                                        [param]: e.target.value
+                                    }
+                                });
+                            }}
+                            className="h-8 text-xs"
+                        />
+                    </div>
+                ))}
+             </div>
+          )}
         </>
       )}
 
