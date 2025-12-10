@@ -174,11 +174,22 @@ const WorkflowCanvas = () => {
         
         if (!isValid) {
             setValidationStatus('invalid');
+            
+            // Get latest nodes to count errors
+            const currentNodes = useWorkflowStore.getState().nodes;
+            const errorCount = currentNodes.filter(n => n.data.validationError).length;
+            
             toast({
-                title: "Validation Failed",
-                description: "Please fix the errors marked in red before simulating.",
+                title: "Simulation Blocked",
+                description: `❌ Simulation Blocked – Fix ${errorCount} validation errors to continue`,
                 variant: "destructive",
             });
+            
+            // Focus first error
+            const firstErrorNode = currentNodes.find(n => n.data.validationError);
+            if(firstErrorNode) {
+                reactFlowInstance.fitView({ nodes: [firstErrorNode], duration: 500, padding: 2 });
+            }
             return;
         }
 

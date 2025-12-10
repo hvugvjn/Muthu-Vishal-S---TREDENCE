@@ -86,16 +86,19 @@ export const useWorkflowStore = create<WorkflowState>()(
       set({
         edges: applyEdgeChanges(changes, get().edges),
       });
+      get().validateGraph();
     },
     onConnect: (connection) => {
       set({
         edges: addEdge(connection, get().edges),
       });
+      get().validateGraph();
     },
     addNode: (node) => {
       set({
         nodes: [...get().nodes, node as Node<NodeData>],
       });
+      get().validateGraph();
     },
     deleteNode: (id) => {
       const { nodes, edges, selectedNodeId } = get();
@@ -104,6 +107,7 @@ export const useWorkflowStore = create<WorkflowState>()(
         edges: edges.filter((e) => e.source !== id && e.target !== id),
         selectedNodeId: selectedNodeId === id ? null : selectedNodeId,
       });
+      get().validateGraph();
     },
     setSelectedNodeId: (id) => {
       set({ selectedNodeId: id });
@@ -114,6 +118,7 @@ export const useWorkflowStore = create<WorkflowState>()(
           node.id === id ? { ...node, data: { ...node.data, ...data } } : node
         ),
       });
+      get().validateGraph();
     },
     setSimulationLog: (logs) => {
       set({ simulationLog: logs });
@@ -127,43 +132,53 @@ export const useWorkflowStore = create<WorkflowState>()(
     
     validateGraph: () => {
         const { nodes, edges } = get();
-        const errors = validateWorkflow(nodes, edges);
-        
         // Reset all errors first
         const resetNodes = nodes.map(n => ({
             ...n, 
             data: { ...n.data, validationError: undefined }
         }));
 
-        // Apply new errors
-        // Currently validateWorkflow returns a list of errors, some general, some specific.
-        // We need to parse messages to find node IDs if possible, or just re-run node-level checks here.
-        // For simplicity, let's just re-map the errors to nodes if we can match labels or IDs.
-        // Actually, let's update validateWorkflow to return nodeIds if possible.
-        // For now, I'll do a simple check here for specific node errors.
-
         const newNodes = resetNodes.map(node => {
             let error = undefined;
-            
-            // Re-implement basic checks for visual feedback
-            if (node.type === 'start') {
-                const incoming = edges.filter(e => e.target === node.id);
-                if (incoming.length > 0) error = "Start node cannot have incoming connections";
-            }
-            if (node.type === 'end') {
-                const outgoing = edges.filter(e => e.source === node.id);
-                if (outgoing.length > 0) error = "End node cannot have outgoing connections";
-            }
-            
-            // Required fields
-            if (node.type === 'task' && !node.data.assignee) error = "Missing Assignee";
-            if (node.type === 'approval' && !node.data.approverRole) error = "Missing Role";
-            if (node.type === 'automated' && !node.data.actionType) error = "Missing Action";
+            const incoming = edges.filter(e => e.target === node.id);
+            const outgoing = edges.filter(e => e.source === node.id);
 
-            // Connectivity
-            if (node.type !== 'start') {
-                 const incoming = edges.filter(e => e.target === node.id);
-                 if (incoming.length === 0) error = "Node is unreachable";
+            // 1. Structural Validation
+            if (node.type === 'start') {
+                if (incoming.length > 0) error = "Start node cannot have incoming connections";
+                // Check if multiple start nodes exist (global check, but we mark the node)
+                const startNodes = nodes.filter(n => n.type === 'start');
+                if (startNodes.length > 1) error = "Only one Start node allowed";
+            } else if (node.type === 'end') {
+                if (outgoing.length > 0) error = "End node cannot have outgoing connections";
+                if (incoming.length === 0) error = "Missing Incoming Connection";
+            } else {
+                // Task, Approval, Automated
+                if (incoming.length === 0) error = "Missing Incoming Connection";
+                else if (outgoing.length === 0) error = "Unconnected Node";
+            }
+            
+            // 2. Required Fields Validation (Hard Enforcement)
+            if (!error) { // Only check fields if structure is okay, or show field errors too? Requirement says "Red border" for both. Let's prioritize field errors if structure is okay, or maybe just overwrite.
+                if (node.type === 'task') {
+                    if (!node.data.assignee) error = "Missing Assignee";
+                    else if (!node.data.dueDate) error = "Missing Due Date";
+                } else if (node.type === 'approval') {
+                    if (!node.data.approverRole) error = "Missing Role";
+                    else if (!node.data.autoApproveThreshold) error = "Missing Threshold";
+                } else if (node.type === 'automated') {
+                    if (!node.data.actionType) error = "Missing Action";
+                    // Check if params are required? Requirement says "All Action Parameters filled"
+                    // We assume actionParams is a record. If actionType is selected, we might need to check params.
+                    // For now, let's assume if actionType is there, we check if params object exists and has keys if needed.
+                    // Simplified: just check actionType for now as params might depend on type.
+                    // But requirement says "All Action Parameters filled".
+                    // Let's check if actionParams has values corresponding to the keys for the selected action.
+                    // Since we don't have the action definition here easily, we'll check if actionParams is not empty if actionType is set.
+                    else if (node.data.actionType && (!node.data.actionParams || Object.keys(node.data.actionParams).length === 0)) error = "Missing Parameters";
+                 } else if (node.type === 'end') {
+                    if (!node.data.endMessage) error = "Missing End Message";
+                }
             }
 
             return {
@@ -172,8 +187,20 @@ export const useWorkflowStore = create<WorkflowState>()(
             };
         });
 
+        // Global checks that might affect specific nodes or just return false
+        const startNodes = newNodes.filter(n => n.type === 'start');
+        const endNodes = newNodes.filter(n => n.type === 'end');
+        
+        // If no start node, we can't really mark a node, but validateGraph should return false.
+        // If no end node, same.
+        
         set({ nodes: newNodes });
-        return errors.length === 0;
+
+        const hasErrors = newNodes.some(n => n.data.validationError);
+        const hasStart = startNodes.length === 1;
+        const hasEnd = endNodes.length > 0;
+
+        return !hasErrors && hasStart && hasEnd;
     },
 
     setNodeStatus: (id, status) => {
