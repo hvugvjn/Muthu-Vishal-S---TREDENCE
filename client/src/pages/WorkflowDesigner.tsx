@@ -292,7 +292,7 @@ const WorkflowCanvas = () => {
         <div className="flex-1 relative h-full">
             {/* Onboarding Banner - Refined Style & Visibility Logic */}
             {isTipVisible && nodes.length <= 1 && (
-                <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 bg-[#e8f1ff] border border-[#bcd4ff] text-[#0a2e67] px-4 py-2 rounded-full text-xs font-medium shadow-sm animate-in fade-in slide-in-from-top-4 pointer-events-none">
+                <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 bg-gradient-to-r from-blue-100 to-blue-50 border-2 border-blue-500 text-blue-900 px-5 py-3 rounded-lg text-sm font-semibold shadow-lg animate-in fade-in slide-in-from-top-4 pointer-events-none">
                     💡 Tip: Drag a node, connect it from Start, then click ‘Validate’ to check your workflow.
                 </div>
             )}
