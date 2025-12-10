@@ -113,20 +113,25 @@ const WorkflowCanvas = () => {
                     }
                 }
             }
-            // Undo
+            
+            // Undo (Prevent during simulation or if blocked)
             if ((e.metaKey || e.ctrlKey) && e.key === 'z') {
                 e.preventDefault();
-                undo();
+                if (!isSimulationOpen && pastStates.length > 0) {
+                    undo();
+                }
             }
-            // Redo
+            // Redo (Prevent during simulation or if blocked)
             if ((e.metaKey || e.ctrlKey) && e.key === 'y') {
                 e.preventDefault();
-                redo();
+                if (!isSimulationOpen && futureStates.length > 0) {
+                    redo();
+                }
             }
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [undo, redo, selectedNodeId, deleteNode]);
+    }, [undo, redo, selectedNodeId, deleteNode, isSimulationOpen, pastStates.length, futureStates.length]);
 
     const onDragOver = useCallback((event: React.DragEvent) => {
         event.preventDefault();
@@ -184,9 +189,17 @@ const WorkflowCanvas = () => {
             const startNode = nodes.find(n => n.type === 'start');
             if (!startNode) throw new Error("No Start Node");
 
+            // Define structured logs instead of strings for better UI rendering
+            // But state expects strings, so we will use a convention:
+            // "PENDING|message"
+            // "COMPLETED|message"
+            // "ERROR|message"
+            // "INFO|message"
+            
             const logs: string[] = [];
             const pushLog = (msg: string) => {
                 logs.push(msg);
+                // Correctly passing a new array reference
                 setSimulationLog([...logs]);
             };
 
@@ -196,25 +209,29 @@ const WorkflowCanvas = () => {
 
             while (currentNode) {
                 if (visited.has(currentNode.id)) {
-                    pushLog(`⚠️ Loop detected at ${currentNode.data.label}`);
+                    pushLog(`ERROR|⚠️ Loop detected at ${currentNode.data.label}`);
                     setNodeStatus(currentNode.id, 'failed');
                     break;
                 }
                 visited.add(currentNode.id);
 
                 setNodeStatus(currentNode.id, 'running');
-                pushLog(`${step}. [${currentNode.type?.toUpperCase() || 'NODE'}] Executing: ${currentNode.data.label}...`);
+                pushLog(`PENDING|${step}. [${currentNode.type?.toUpperCase() || 'NODE'}] Executing: ${currentNode.data.label}...`);
                 
                 await new Promise(r => setTimeout(r, 1000));
 
                 setNodeStatus(currentNode.id, 'completed');
                 
+                // Update the last log to be completed (replace the pending one)
+                logs.pop();
+                pushLog(`COMPLETED|${step}. [${currentNode.type?.toUpperCase() || 'NODE'}] Completed: ${currentNode.data.label}`);
+                
                 const outEdges = edges.filter(e => e.source === currentNode.id);
                 if (outEdges.length === 0) {
                     if (currentNode.type === 'end') {
-                        pushLog("🏁 Workflow Completed Successfully");
+                        pushLog("SUCCESS|🏁 Workflow Completed Successfully");
                     } else {
-                        pushLog("⚠️ Dead end reached");
+                        pushLog("ERROR|⚠️ Dead end reached");
                         setNodeStatus(currentNode.id, 'failed');
                     }
                     break;
@@ -229,18 +246,11 @@ const WorkflowCanvas = () => {
             }
 
         } catch (e) {
-            // Fix: setSimulationLog expects string[], not a function
-            setSimulationLog((prev: any) => {
-                // Since we can't reliably know if prev is available or correct type in this context without updating the store type definition,
-                // and to fix the immediate TS error while maintaining functionality:
-                // We'll just push a generic error message. In a real app we'd fix the store type.
-                // However, based on the previous error, `setSimulationLog` in the store might be defined as `(log: string[]) => void`.
-                // So passing a function is invalid.
-                // We'll read the current state from the store if possible, or just overwrite.
-                // Since we don't have easy access to current state inside the catch block without `simulationLog` from closure (which might be stale),
-                // we'll use the `simulationLog` from the component scope which is the best we can do without refactoring the store.
-                return [...simulationLog, "❌ Critical Error: Simulation Failed"];
-            });
+            // Correctly passing a new array reference, but we need to access previous logs from state or closure
+            // Since we can't use functional update with string[] type in store, we rely on closure logs array here which is safe in this scope
+            // However, to be extra safe and avoid TS error, let's just push to logs array and update
+            // Note: `logs` array is local to this function execution, so it maintains the history correctly for this run
+             setSimulationLog([...(useWorkflowStore.getState().simulationLog), "ERROR|❌ Critical Error: Simulation Failed"]);
         } finally {
             setIsLoading(false);
         }
@@ -294,10 +304,10 @@ const WorkflowCanvas = () => {
                             variant="outline" 
                             size="icon" 
                             onClick={() => undo()} 
-                            disabled={pastStates.length === 0}
+                            disabled={isSimulationOpen || pastStates.length === 0}
                             className={cn(
                                 "bg-background/80 backdrop-blur border-border/60 hover:bg-muted transition-all duration-200 hover:scale-105 active:scale-95 rounded-full shadow-sm",
-                                pastStates.length === 0 && "opacity-50 cursor-not-allowed hover:scale-100"
+                                (isSimulationOpen || pastStates.length === 0) && "opacity-50 cursor-not-allowed hover:scale-100"
                             )}
                         >
                             <Undo className="w-4 h-4" />
@@ -311,10 +321,10 @@ const WorkflowCanvas = () => {
                             variant="outline" 
                             size="icon" 
                             onClick={() => redo()} 
-                            disabled={futureStates.length === 0}
+                            disabled={isSimulationOpen || futureStates.length === 0}
                             className={cn(
                                 "bg-background/80 backdrop-blur border-border/60 hover:bg-muted transition-all duration-200 hover:scale-105 active:scale-95 rounded-full shadow-sm",
-                                futureStates.length === 0 && "opacity-50 cursor-not-allowed hover:scale-100"
+                                (isSimulationOpen || futureStates.length === 0) && "opacity-50 cursor-not-allowed hover:scale-100"
                             )}
                         >
                             <Redo className="w-4 h-4" />
@@ -417,29 +427,47 @@ const WorkflowCanvas = () => {
                     <div className="mt-4 bg-muted/40 rounded-lg border">
                         <ScrollArea className="h-[400px] w-full p-4">
                             <div className="space-y-3 font-mono text-sm">
-                                {simulationLog.map((log, i) => {
-                                    const isError = log.includes('❌') || log.includes('Error') || log.includes('Dead end') || log.includes('Loop');
-                                    const isWarning = log.includes('⚠️');
-                                    const isSuccess = log.includes('✅') || log.includes('🏁');
-                                    // Removed isExecuting flag check logic to prevent spinners as per requirement 7.3
+                                {simulationLog.map((logStr, i) => {
+                                    // Parse log message
+                                    let type = 'INFO';
+                                    let message = logStr;
+                                    
+                                    if (logStr.includes('|')) {
+                                        const parts = logStr.split('|');
+                                        type = parts[0];
+                                        message = parts.slice(1).join('|');
+                                    } else if (logStr.includes('🚀')) {
+                                        type = 'INFO';
+                                    }
+
+                                    const isError = type === 'ERROR';
+                                    const isSuccess = type === 'SUCCESS';
+                                    const isPending = type === 'PENDING';
+                                    const isCompleted = type === 'COMPLETED';
                                     
                                     return (
                                         <div 
                                             key={i} 
-                                            className={`pb-2 border-b border-border/40 last:border-0 last:pb-0 flex items-start gap-2 ${
+                                            className={`pb-2 border-b border-border/40 last:border-0 last:pb-0 flex items-start gap-3 ${
                                                 isError ? "text-destructive font-medium bg-destructive/5 p-2 rounded" : 
-                                                isWarning ? "text-amber-600 dark:text-amber-400 bg-amber-500/5 p-2 rounded" : 
-                                                isSuccess ? "text-emerald-600 dark:text-emerald-400" : 
+                                                isSuccess ? "text-emerald-600 dark:text-emerald-400 font-medium" : 
+                                                isPending ? "text-blue-600" :
+                                                isCompleted ? "text-emerald-600" :
                                                 "text-foreground/80"
                                             }`}
                                         >
-                                            {/* Text only as requested in 7.3 */}
-                                            {log}
+                                            <div className="mt-0.5 shrink-0">
+                                                {isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                                {isCompleted && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />}
+                                                {isError && <XCircle className="w-3.5 h-3.5" />}
+                                                {isSuccess && <CheckCircle2 className="w-3.5 h-3.5" />}
+                                            </div>
+                                            <span>{message}</span>
                                         </div>
                                     );
                                 })}
                                 {isLoading && (
-                                    <div className="text-xs text-muted-foreground animate-pulse">Processing next step...</div>
+                                    <div className="text-xs text-muted-foreground animate-pulse pl-7">Processing next step...</div>
                                 )}
                             </div>
                         </ScrollArea>
@@ -448,7 +476,7 @@ const WorkflowCanvas = () => {
                     <DialogFooter className="sm:justify-between items-center">
                         <div className="text-xs text-muted-foreground">
                             {isLoading ? <Badge variant="secondary" className="gap-1"><Loader2 className="w-3 h-3 animate-spin" /> Running</Badge> :
-                             simulationLog.some(l => l.includes('❌') || l.includes('Dead end')) 
+                             simulationLog.some(l => l.includes('ERROR')) 
                                 ? <Badge variant="destructive" className="gap-1"><XCircle className="w-3 h-3" /> Failed</Badge>
                                 : <Badge variant="outline" className="gap-1 text-emerald-600 border-emerald-200 bg-emerald-50"><CheckCircle2 className="w-3 h-3" /> Completed</Badge>
                             }
