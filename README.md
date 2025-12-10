@@ -208,21 +208,70 @@ Fully type-safe workflow modeling
 
 This is not a CRUD app — it is an interactive system design project.
 
-🔮 Future Enhancements (Product Roadmap)
+✅ What I Completed vs. What I Would Add with More Time
+✅ What I Completed
 
-If given additional time, I would extend this system with:
+In the given time, I was able to complete all the core requirements of the assignment:
 
-Workflow persistence with PostgreSQL + API layer
+Built a visual workflow canvas using React Flow with drag-and-drop support
 
-Branching condition nodes
+Implemented all required node types:
 
-Role-based access control
+Start
 
-Version history per workflow
+Task
 
-Export / Import as JSON
+Approval
 
-Execution replay engine
+Automated
+
+End
+
+Added a dynamic properties panel for configuring each node type
+
+Implemented real-time field validation for all node inputs
+
+Built a graph-level validation system:
+
+Only one Start node allowed
+
+At least one End node required
+
+No orphan or unconnected nodes
+
+No invalid edge directions
+
+Added a strict simulation guard so workflows cannot run if any node is incomplete
+
+Built a step-by-step execution simulator with running and completed states
+
+Implemented multi-step Undo and Redo only for the canvas (no page navigation)
+
+Added visual error indicators on invalid nodes with clear messages
+
+Included node deletion with a danger zone
+
+Added basic UX improvements like zoom controls, validation status indicator, and animated action buttons
+
+🔮 What I Would Add with More Time
+
+If I had more time to continue improving this project, I would focus on making it more production-ready:
+
+Add backend integration to save, update, and load workflows from a database
+
+Implement conditional branching nodes (if/else type logic)
+
+Add workflow version history and rollback support
+
+Support export and import of workflows as JSON
+
+Add role-based access control for Admin vs User views
+
+Improve the simulation engine with pauses, manual approvals, and error retry handling
+
+Add activity logs and execution history
+
+Add analytics dashboard for tracking workflow performance
 
 🧾 Submission Notes
 
