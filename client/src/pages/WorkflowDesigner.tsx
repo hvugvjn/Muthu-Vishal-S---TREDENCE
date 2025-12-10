@@ -180,9 +180,10 @@ const WorkflowCanvas = () => {
             const errorCount = currentNodes.filter(n => n.data.validationError).length;
             
             toast({
-                title: "Simulation Blocked",
-                description: `❌ Simulation Blocked – Fix ${errorCount} validation errors to continue`,
-                variant: "destructive",
+                title: "🛑 Simulation Blocked",
+                description: `Cannot Proceed: Fix ${errorCount} validation errors marked in red to run the simulation.`,
+                className: "bg-gradient-to-br from-red-600 to-rose-600 text-white border-2 border-red-800 shadow-[0_10px_40px_-10px_rgba(220,38,38,0.6)] rounded-xl p-5 data-[state=open]:animate-in data-[state=closed]:animate-out data-[swipe=end]:animate-out data-[state=closed]:fade-out-80 data-[state=closed]:slide-out-to-right-full data-[state=open]:slide-in-from-top-full data-[state=open]:sm:slide-in-from-bottom-full",
+                duration: 5000,
             });
             
             // Focus first error
