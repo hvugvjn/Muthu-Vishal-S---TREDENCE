@@ -12,6 +12,8 @@ const StartNode = ({ data, selected }: NodeProps<Node<NodeData>>) => {
       color="border-[hsl(var(--node-start))]"
       selected={selected}
       isStart
+      validationError={data.validationError}
+      executionStatus={data.executionStatus}
     >
       <div className="space-y-1">
         <p>Trigger: Manual</p>

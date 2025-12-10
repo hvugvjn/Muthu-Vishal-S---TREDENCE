@@ -11,6 +11,8 @@ const AutomatedNode = ({ data, selected }: NodeProps<Node<NodeData>>) => {
       icon={Bot}
       color="border-[hsl(var(--node-automated))]"
       selected={selected}
+      validationError={data.validationError}
+      executionStatus={data.executionStatus}
     >
       <div className="space-y-1">
         <p className="font-medium text-foreground">{data.actionType || "Select Action"}</p>

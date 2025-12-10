@@ -11,6 +11,8 @@ const ApprovalNode = ({ data, selected }: NodeProps<Node<NodeData>>) => {
       icon={ShieldCheck}
       color="border-[hsl(var(--node-approval))]"
       selected={selected}
+      validationError={data.validationError}
+      executionStatus={data.executionStatus}
     >
       <div className="space-y-1">
         <p className="font-medium text-foreground">Role: {data.approverRole || "Manager"}</p>

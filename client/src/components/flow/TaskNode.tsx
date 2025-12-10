@@ -11,6 +11,8 @@ const TaskNode = ({ data, selected }: NodeProps<Node<NodeData>>) => {
       icon={ClipboardList}
       color="border-[hsl(var(--node-task))]"
       selected={selected}
+      validationError={data.validationError}
+      executionStatus={data.executionStatus}
     >
       <div className="space-y-1">
         <p className="font-medium text-foreground">{data.assignee || "Unassigned"}</p>

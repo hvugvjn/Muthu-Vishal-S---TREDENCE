@@ -12,6 +12,8 @@ const EndNode = ({ data, selected }: NodeProps<Node<NodeData>>) => {
       color="border-[hsl(var(--node-end))]"
       selected={selected}
       isEnd
+      validationError={data.validationError}
+      executionStatus={data.executionStatus}
     >
       <div className="space-y-1">
         <p className="italic">{data.endMessage || "Process Complete"}</p>
