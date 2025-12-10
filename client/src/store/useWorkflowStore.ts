@@ -187,5 +187,14 @@ export const useWorkflowStore = create<WorkflowState>()(
         });
     }
 
-  }))
+  }), {
+    // Partialize: Only track nodes and edges in history
+    // This prevents simulation logs, open state, and selection from polluting the history stack
+    // and causing unintended "navigation" or modal closing on undo.
+    partialize: (state) => ({
+      nodes: state.nodes,
+      edges: state.edges
+    }),
+    limit: 100 // Limit history stack size
+  })
 );
