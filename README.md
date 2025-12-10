@@ -14,7 +14,7 @@ npm install
 npm run dev
 
 3️⃣ Open in Browser
-http://localhost:5173
+http://localhost:5000
 
 🏗️ High-Level Architecture
 
