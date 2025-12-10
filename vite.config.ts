@@ -10,6 +10,7 @@ export default defineConfig({
     tailwindcss(),
     metaImagesPlugin(),
   ],
+  base: "/Muthu-Vishal-S---TREDENCE/",
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "client", "src"),
