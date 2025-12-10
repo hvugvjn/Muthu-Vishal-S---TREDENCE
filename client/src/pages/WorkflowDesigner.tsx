@@ -71,7 +71,8 @@ const WorkflowCanvas = () => {
       isSimulationOpen,
       validateGraph,
       setNodeStatus,
-      resetSimulation
+      resetSimulation,
+      setIsDragging
     } = useWorkflowStore();
 
     // Fix: Use useStore to subscribe to the temporal store (which is a vanilla store in this setup)
@@ -404,6 +405,8 @@ const WorkflowCanvas = () => {
                 onPaneClick={() => setSelectedNodeId(null)}
                 onDragOver={onDragOver}
                 onDrop={onDrop}
+                onNodeDragStart={() => setIsDragging(true)}
+                onNodeDragStop={() => setIsDragging(false)}
                 fitView
                 className="bg-muted/5"
             >

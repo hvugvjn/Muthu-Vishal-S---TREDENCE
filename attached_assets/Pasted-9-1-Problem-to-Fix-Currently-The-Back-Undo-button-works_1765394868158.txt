@@ -1,0 +1,146 @@
+9.1 Problem to Fix
+
+Currently:
+
+The Back (Undo) button works only one time
+
+Further clicks on Back do nothing
+
+The Front (Redo) button also does not correctly move forward through all future steps
+
+This is incorrect. Undo and Redo must support multiple levels of history, not just one.
+
+9.2 Required History Model
+
+The canvas must maintain:
+
+A history stack (array of past states)
+
+A current index pointing to the active state
+
+Each state must contain at least:
+
+nodes[]
+
+edges[]
+
+Every time the user makes a change on the canvas (create node, delete node, move node, add edge, remove edge, update properties), a new snapshot must be pushed into history and the current index updated.
+
+9.3 Correct Back (Undo) Behavior
+Back Button (Undo) Rules
+
+When the user clicks Back:
+
+If there is at least one older state in history:
+
+Decrease the current history index by 1
+
+Replace the current canvas nodes[] and edges[] with the snapshot at that index
+
+The user should be able to click Back repeatedly to step through all previous canvas states in order:
+
+Last action → undone first
+
+Then the one before that
+
+And so on, until reaching the initial state
+
+When the history index reaches the oldest state:
+
+Further Back clicks should:
+
+Do nothing
+
+Show the Back button as disabled (reduced opacity, cursor: not-allowed)
+
+Example Timeline
+
+Actions:
+
+Create Start node
+
+Create Task node
+
+Connect Start → Task
+
+Move Task node
+
+Back clicks:
+
+First Back → undo step 4 (Task moves back)
+
+Second Back → undo step 3 (edge removed)
+
+Third Back → undo step 2 (Task node removed)
+
+Fourth Back → undo step 1 (Start node removed / initial empty canvas)
+
+Fifth Back → no more history; button disabled
+
+9.4 Correct Front (Redo) Behavior
+Front Button (Redo) Rules
+
+After using Back at least once, future states become available.
+
+When the user clicks Front (Redo):
+
+If there is at least one newer state:
+
+Increase the history index by 1
+
+Restore nodes[] and edges[] from that snapshot
+
+User should be able to click Front repeatedly to move forward through all states that were previously undone, step by step, until reaching the latest state.
+
+When the history index is already at the latest state:
+
+Further Front clicks:
+
+Do nothing
+
+Front button appears disabled
+
+Important Rule
+
+If the user performs a new action after undoing (e.g., adds a new node while not at the latest state):
+
+All “future” snapshots after the current index must be discarded
+
+A new state is appended
+This matches normal editor behavior (VS Code, Figma, etc.).
+
+9.5 Strict Scope: Canvas Only
+
+Back/Front must only affect:
+
+Nodes
+
+Edges
+
+Node positions
+
+Node properties
+
+They must not:
+
+Navigate between pages
+
+Close or reopen the simulation modal
+
+Change routes or screens
+
+Undo/Redo is a pure canvas state history, nothing else.
+
+9.6 Disabled States
+
+If there is no previous state → Back button disabled
+
+If there is no next state → Front button disabled
+
+Disabled buttons must:
+
+Have reduced opacity
+
+Not animate on hover
+
+Show cursor: not-allowed

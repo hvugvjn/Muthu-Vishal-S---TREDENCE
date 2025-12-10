@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { temporal, TemporalState } from 'zundo';
+import { shallow } from 'zustand/shallow';
 import {
   Connection,
   Edge,
@@ -39,6 +40,7 @@ interface WorkflowState {
   selectedNodeId: string | null;
   simulationLog: string[];
   isSimulationOpen: boolean;
+  isDragging: boolean;
   
   onNodesChange: OnNodesChange;
   onEdgesChange: OnEdgesChange;
@@ -49,6 +51,7 @@ interface WorkflowState {
   updateNodeData: (id: string, data: Partial<NodeData>) => void;
   setSimulationLog: (logs: string[]) => void;
   setSimulationOpen: (isOpen: boolean) => void;
+  setIsDragging: (isDragging: boolean) => void;
   
   // New actions
   validateGraph: () => boolean;
@@ -70,6 +73,7 @@ export const useWorkflowStore = create<WorkflowState>()(
     selectedNodeId: null,
     simulationLog: [],
     isSimulationOpen: false,
+    isDragging: false,
 
     onNodesChange: (changes) => {
       set({
@@ -116,6 +120,9 @@ export const useWorkflowStore = create<WorkflowState>()(
     },
     setSimulationOpen: (isOpen) => {
       set({ isSimulationOpen: isOpen });
+    },
+    setIsDragging: (isDragging) => {
+        set({ isDragging });
     },
     
     validateGraph: () => {
@@ -188,13 +195,29 @@ export const useWorkflowStore = create<WorkflowState>()(
     }
 
   }), {
-    // Partialize: Only track nodes and edges in history
-    // This prevents simulation logs, open state, and selection from polluting the history stack
-    // and causing unintended "navigation" or modal closing on undo.
+    // Partialize: Track nodes, edges AND isDragging
+    // We include isDragging so we can check it in the equality function
     partialize: (state) => ({
       nodes: state.nodes,
-      edges: state.edges
+      edges: state.edges,
+      isDragging: state.isDragging
     }),
+    // Custom Equality: Ignore history updates if isDragging is true
+    // This effectively bundles all drag updates into one history step (the one that happens after drag stops)
+    equality: (pastState, currentState) => {
+        // If we are currently dragging, return true (meaning "equal", so don't update history)
+        if (currentState.isDragging) {
+            return true;
+        }
+        
+        // Otherwise use standard shallow comparison for nodes/edges
+        // We only care about nodes and edges changes
+        const nodesChanged = pastState.nodes !== currentState.nodes;
+        const edgesChanged = pastState.edges !== currentState.edges;
+        
+        // If neither changed, they are equal
+        return !nodesChanged && !edgesChanged;
+    },
     limit: 100 // Limit history stack size
   })
 );
