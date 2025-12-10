@@ -16,6 +16,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useWorkflowStore } from '@/store/useWorkflowStore';
+import { useStore } from 'zustand';
 import { nodeTypes } from '@/components/flow/nodeTypes';
 import NodeProperties from '@/components/forms/NodeProperties';
 import { Button } from '@/components/ui/button';
@@ -73,8 +74,11 @@ const WorkflowCanvas = () => {
       resetSimulation
     } = useWorkflowStore();
 
-    // Fix: Use the hook to subscribe to temporal state changes for reactivity
-    const { undo, redo, pastStates, futureStates } = useWorkflowStore.temporal((state) => state);
+    // Fix: Use useStore to subscribe to the temporal store (which is a vanilla store in this setup)
+    // This makes the undo/redo buttons reactive to state changes
+    const temporalStore = (useWorkflowStore as any).temporal;
+    const { undo, redo, pastStates, futureStates } = useStore(temporalStore, (state: any) => state);
+    
     const [isLoading, setIsLoading] = useState(false);
     const [validationStatus, setValidationStatus] = useState<'idle' | 'valid' | 'invalid'>('idle');
     const [isTipVisible, setIsTipVisible] = useState(true);
