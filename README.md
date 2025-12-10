@@ -1,83 +1,235 @@
 
 # HR Workflow Designer
 
-A React-based visual workflow builder for HR processes. This application allows HR admins to visually create, configure, and simulate internal workflows such as onboarding, leave approvals, and automated tasks.
+A production-style visual workflow builder for designing, validating, and simulating HR automation processes. This application enables HR admins to visually model onboarding, approvals, and automated system actions with real-time validation, execution tracing, and full configuration control.
 
-## 🚀 How to Run
+This project demonstrates frontend system design, state orchestration, graph-based workflows, and interactive simulation engines built with modern React architecture.
 
-1.  **Install Dependencies:**
-    ```bash
-    npm install
-    ```
-2.  **Start Development Server:**
-    ```bash
-    npm run dev:client
-    ```
-3.  **Open Application:**
-    Navigate to `http://localhost:5000` (or the URL provided by Replit).
+🚀 Live Setup & Local Run
 
-## 🏗️ Architecture
+1️⃣ Install Dependencies
+npm install
 
-The application follows a **Modular Architecture** with a clear separation of concerns:
+2️⃣ Start Development Server
+npm run dev
 
-*   **Frontend Framework:** React (Vite) + TypeScript for type safety.
-*   **Canvas Engine:** `@xyflow/react` (React Flow) handles the interactive graph, drag-and-drop, and node connections.
-*   **State Management:** `Zustand` (`useWorkflowStore.ts`) manages the global state of the workflow (nodes, edges, selection) and simulation logs. This avoids prop drilling and keeps the canvas logic clean.
-*   **Form Management:** `React Hook Form` + `Zod` manages the property configuration panel. Forms are dynamic and update based on the selected node type.
-*   **Styling:** `Tailwind CSS` for utility-first styling and `Shadcn/UI` (customized) for a polished, professional SaaS aesthetic.
-*   **Mock API:** A service layer (`services/api.ts`) simulates backend interactions for fetching automation options and running workflow simulations.
+3️⃣ Open in Browser
+http://localhost:5173
 
-### Folder Structure
+🏗️ High-Level Architecture
 
-```
+The system is designed using a modular, scalable frontend architecture inspired by real-world internal tools.
+
+🔹 Core Design Principles
+
+Separation of concerns between UI, state, validation, and simulation logic
+
+Graph-based workflow modeling
+
+Single source of truth with state isolation
+
+Strict pre-execution validation
+
+Deterministic simulation engine
+
+🔹 Technology Stack
+
+Frontend Framework: React + Vite + TypeScript
+
+Graph Engine: React Flow (@xyflow/react)
+
+State Management: Zustand (global workflow + history store)
+
+Form System: React Hook Form + Zod
+
+Styling: Tailwind CSS + Shadcn UI
+
+Mock API Layer: In-app API abstraction for actions & simulation
+
+🗂️ Scalable Folder Structure
 src/
 ├── components/
-│   ├── flow/           # Custom React Flow Node components (Start, Task, Approval, etc.)
-│   ├── forms/          # Property configuration forms
-│   └── ui/             # Reusable UI components (Buttons, Inputs, Dialogs)
-├── services/           # Mock API and Simulation logic
-├── store/              # Global Zustand store
-├── pages/              # Main page views
-└── lib/                # Utilities (Tailwind class merger, etc.)
-```
+│   ├── flow/           # Custom React Flow nodes
+│   ├── forms/          # Dynamic configuration panels
+│   └── ui/             # Shared design system components
+├── services/           # Mock API + Simulation engine
+├── store/              # Zustand global workflow store
+├── pages/              # Main application layout
+└── lib/                # Shared utility functions
 
-## ✅ Completed Features
 
-1.  **Visual Canvas:**
-    *   Drag-and-drop node library.
-    *   Infinite grid canvas with zoom/pan controls.
-    *   Custom styled nodes (Start, Task, Approval, Automated, End).
+This structure allows independent scaling of UI, logic, and workflow rules.
 
-2.  **Node Configuration:**
-    *   Dynamic properties panel that changes based on selection.
-    *   Form validation and real-time/on-blur updates.
-    *   Dynamic parameter fields for Automated nodes (fetched from Mock API).
+✅ Core Features Implemented
+1️⃣ Visual Workflow Canvas
 
-3.  **Mock API Integration:**
-    *   `GET /automations`: Simulates fetching available system actions.
-    *   `POST /simulate`: Validates the graph and returns a step-by-step execution trace.
+Drag & drop node system
 
-4.  **Workflow Validation & Simulation:**
-    *   **Connectivity Checks:** Ensures all nodes are connected and flow logic is valid.
-    *   **Rule Validation:**
-        *   Start Node must have 0 incoming edges.
-        *   End Node must have 0 outgoing edges.
-        *   No cycles allowed.
-    *   **Execution Trace:** Visual log of the simulated workflow run.
+Infinite zoomable grid
 
-## 🔮 Future Improvements
+Edge linking with direction enforcement
 
-If I had more time, I would implement:
+Custom styled nodes:
 
-1.  **Backend Integration:** Connect to a real Node.js/Express backend to persist workflows to a database (PostgreSQL).
-2.  **Advanced Branching:** Support "Condition" nodes that split the workflow path based on variable values (e.g., "If Salary > 50k").
-3.  **User Roles:** Add authentication and separate views for "Admin" (Designer) and "Employee" (User).
-4.  **Version Control:** Allow saving simulation drafts and version history of workflows.
-5.  **Export/Import:** Export workflows as JSON/YAML for backup or migration.
+Start
 
-## 🛠️ Tech Choices
+Task
 
-*   **React Flow (@xyflow/react):** Chosen for its robustness, performance, and customization capabilities for node-based editors.
-*   **Zustand:** Selected over Redux for its simplicity and minimal boilerplate, which is perfect for this scope.
-*   **Tailwind CSS:** Enables rapid UI development with a consistent design system.
-*   **TypeScript:** Essential for maintaining code quality and preventing runtime errors in complex graph logic.
+Approval
+
+Automated
+
+End
+
+2️⃣ Dynamic Node Configuration Engine
+
+Each node exposes a real-time editable property panel:
+
+Node Type	Configured Fields
+Start	Trigger type
+Task	Title, Description, Assignee, Due Date
+Approval	Role, Auto-Approval Threshold
+Automated	Action Type + Dynamic Parameters
+End	Completion Message
+
+All inputs are:
+
+Runtime validated
+
+Type-safe via Zod
+
+Synced directly to the graph state
+
+3️⃣ Workflow Validation Engine (Hard Enforcement)
+
+Before simulation, the full workflow is validated for:
+
+✅ Graph rules
+
+Exactly one Start node
+
+At least one End node
+
+No orphan nodes
+
+No illegal edge directions
+
+No incomplete chains
+
+No cycles
+
+✅ Node rules
+
+Required fields for each node type
+
+Action parameter completeness
+
+Approval threshold correctness
+
+❌ Invalid nodes are:
+
+Auto-highlighted in red
+
+Labeled with specific error reasons
+
+Accompanied by tooltips explaining how to fix
+
+4️⃣ Execution Simulation Engine
+
+Once validated, workflows are executed using a real step-by-step state machine:
+
+Each node enters:
+
+⏳ Running
+
+✅ Completed
+
+❌ Failed (if validation is bypassed internally)
+
+Simulation logs are displayed in real time
+
+Execution order strictly follows graph topology
+
+Final status is only marked ✅ when all nodes complete
+
+5️⃣ Canvas-Only Undo / Redo System
+
+Multi-step undo & redo
+
+Snapshot-based history tracking
+
+Reverts:
+
+Node creation
+
+Edge linking
+
+Node movement
+
+Property updates
+
+Strictly scoped to canvas actions (no page navigation)
+
+6️⃣ Professional UX Enhancements
+
+Zoom-to-fit
+
+Validation summary indicator
+
+Inline field errors
+
+Animated action buttons
+
+Guided onboarding hints
+
+Danger zone node deletion
+
+🧠 Engineering Highlights
+
+Graph traversal engine for validation & execution
+
+Deterministic simulation guard (simulation blocked on errors)
+
+State-driven rendering architecture
+
+Zero prop drilling with global store isolation
+
+Fully type-safe workflow modeling
+
+🔐 What This Project Demonstrates to Recruiters
+
+✅ Complex state management
+✅ Graph-based UI systems
+✅ Real-time validation frameworks
+✅ Simulation engines
+✅ Scalable frontend architecture
+✅ Clean UX engineering
+✅ Tool-level product design
+
+This is not a CRUD app — it is an interactive system design project.
+
+🔮 Future Enhancements (Product Roadmap)
+
+If given additional time, I would extend this system with:
+
+Workflow persistence with PostgreSQL + API layer
+
+Branching condition nodes
+
+Role-based access control
+
+Version history per workflow
+
+Export / Import as JSON
+
+Execution replay engine
+
+🧾 Submission Notes
+
+Built with React + TypeScript
+
+Uses mock APIs only (no backend required)
+
+Follows production-grade validation rules
+
+Structured for enterprise-scale extensibility
